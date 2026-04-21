@@ -8,7 +8,8 @@
       "Bash(npm info:*)",
       "WebFetch(domain:raw.githubusercontent.com)",
       "WebFetch(domain:github.com)",
-      "WebFetch(domain:www.npmjs.com)"
+      "WebFetch(domain:www.npmjs.com)",
+      "Bash(bunx tsc *)"
     ]
   }
 }

@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@azure/identity": "latest",
+    "gpt-tokenizer": "^3.4.0",
     "openai": "latest"
   },
   "devDependencies": {

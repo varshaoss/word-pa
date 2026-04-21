@@ -1,4 +1,5 @@
 import { AzureOpenAI } from "openai";
+import { mainAgentLoop } from "./Orchestrator/mainAgent";
 
 export async function main() {
   const deployment = process.env.AZURE_OPENAI_DEPLOYMENT;
@@ -15,33 +16,7 @@ export async function main() {
   const options = { endpoint, apiKey, deployment, apiVersion };
 
   const client = new AzureOpenAI(options);
-
-  const userMessage = prompt("You: ");
-
-  if (!userMessage) {
-    console.log("No input provided. Exiting.");
-    process.exit(0);
-  }
-
-  // Select the model to use for the chat completion
-  const modelName = process.env.AZURE_OPENAI_MODEL || "gpt-5.4-mini";
-
-  // Send a chat completion request to the LLM with the user's message and the system prompt
-  const response = await client.chat.completions.create({
-    messages: [
-      { role: "system", content: "You are a helpful personal assistant called Word-PA." },
-      { role: "user", content: userMessage },
-    ],
-    max_completion_tokens: 16384,
-    model: modelName,
-  });
-
-  if (response?.error !== undefined && response.status !== "200") {
-    throw response.error;
-  }
-
-  const reply = response.choices[0]?.message?.content;
-  console.log(`\nAssistant: ${reply ?? "(no response)"}`);
+  await mainAgentLoop(client);
 }
 
 main().catch((err) => {
