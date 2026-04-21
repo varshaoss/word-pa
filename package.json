@@ -13,8 +13,10 @@
   },
   "dependencies": {
     "@azure/identity": "latest",
+    "@clack/prompts": "^1.2.0",
     "gpt-tokenizer": "^3.4.0",
-    "openai": "latest"
+    "openai": "latest",
+    "picocolors": "^1.1.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
