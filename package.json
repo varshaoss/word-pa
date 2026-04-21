@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "start": "bun run src/index.ts",
+    "mcp:calc": "bun run src/mcp-servers/calculator/server.ts",
+    "mcp:smoke": "bun run src/agent/smokeTestCalculator.ts",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
     "format": "prettier --write src/",
@@ -14,9 +16,11 @@
   "dependencies": {
     "@azure/identity": "latest",
     "@clack/prompts": "^1.2.0",
+    "@modelcontextprotocol/sdk": "^1.29.0",
     "gpt-tokenizer": "^3.4.0",
     "openai": "latest",
-    "picocolors": "^1.1.1"
+    "picocolors": "^1.1.1",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
