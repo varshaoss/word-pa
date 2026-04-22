@@ -1,47 +1,41 @@
 import { AzureOpenAI } from "openai";
+import { runOrchestrator } from "./orchestrator.js";
+import { runMcpOrchestrator } from "./mcp/mcpOrchestrator.js";
 
-export async function main() {
+async function main() {
   const deployment = process.env.AZURE_OPENAI_DEPLOYMENT;
   const endpoint = process.env.AZURE_OPENAI_ENDPOINT;
   const apiKey = process.env.AZURE_OPENAI_API_KEY;
   const apiVersion = process.env.OPENAI_API_VERSION;
 
   if (!deployment || !endpoint || !apiKey || !apiVersion) {
-    console.error(
-      "Missing settings in .env file. Copy .env.example to .env and fill in your values."
-    );
+    console.error("Missing settings in .env file. Fill in your Azure OpenAI credentials.");
     process.exit(1);
   }
-  const options = { endpoint, apiKey, deployment, apiVersion };
 
-  const client = new AzureOpenAI(options);
+  const client = new AzureOpenAI({ endpoint, apiKey, deployment, apiVersion });
+  const model = process.env.AZURE_OPENAI_MODEL || deployment;
+
+  // Check for --mcp flag to choose which mode to run
+  const useMcp = process.argv.includes("--mcp");
+
+  if (useMcp) {
+    console.log("🔌 Running in MCP mode (tools served via MCP protocol)\n");
+  } else {
+    console.log("⚡ Running in direct mode (hardcoded tools)\n");
+  }
 
   const userMessage = prompt("You: ");
-
   if (!userMessage) {
     console.log("No input provided. Exiting.");
     process.exit(0);
   }
 
-  // Select the model to use for the chat completion
-  const modelName = process.env.AZURE_OPENAI_MODEL || "gpt-5.4-mini";
+  const reply = useMcp
+    ? await runMcpOrchestrator({ client, model, userMessage })
+    : await runOrchestrator({ client, model, userMessage });
 
-  // Send a chat completion request to the LLM with the user's message and the system prompt
-  const response = await client.chat.completions.create({
-    messages: [
-      { role: "system", content: "You are a helpful personal assistant called Word-PA." },
-      { role: "user", content: userMessage },
-    ],
-    max_completion_tokens: 16384,
-    model: modelName,
-  });
-
-  if (response?.error !== undefined && response.status !== "200") {
-    throw response.error;
-  }
-
-  const reply = response.choices[0]?.message?.content;
-  console.log(`\nAssistant: ${reply ?? "(no response)"}`);
+  console.log(`\nAssistant: ${reply}`);
 }
 
 main().catch((err) => {

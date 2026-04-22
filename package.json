@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "bun run src/index.ts",
+    "start:mcp": "bun run src/index.ts -- --mcp",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
     "format": "prettier --write src/",
@@ -13,7 +14,10 @@
   },
   "dependencies": {
     "@azure/identity": "latest",
-    "openai": "latest"
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "docx": "^9.6.1",
+    "openai": "latest",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
