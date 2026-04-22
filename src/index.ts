@@ -1,5 +1,6 @@
 import { AzureOpenAI } from "openai";
 import { mainAgentLoop } from "./Orchestrator/mainAgent";
+import { spawnMcpClient } from "./agent/mcpClient";
 
 export async function main() {
   const deployment = process.env.AZURE_OPENAI_DEPLOYMENT;
@@ -16,7 +17,13 @@ export async function main() {
   const options = { endpoint, apiKey, deployment, apiVersion };
 
   const client = new AzureOpenAI(options);
-  await mainAgentLoop(client);
+
+  const mcp = await spawnMcpClient("bun", ["run", "src/mcp-servers/calculator/server.ts"]);
+  try {
+    await mainAgentLoop(client, mcp);
+  } finally {
+    await mcp.close();
+  }
 }
 
 main().catch((err) => {
