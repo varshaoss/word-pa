@@ -2,11 +2,13 @@ import { AzureOpenAI } from "openai";
 import {
   ChatCompletionMessageParam,
   ChatCompletionAssistantMessageParam,
+  ChatCompletionMessageToolCall,
   ChatCompletionTool,
 } from "openai/resources";
 import * as prompt from "@clack/prompts";
 import pc from "picocolors";
 import { userMessageInput } from "../UI/inlineText";
+import { formatToolCall, formatToolResult } from "../UI/formatToolCall";
 import type { McpClientHandle } from "../agent/mcpClient";
 import { mcpToolsToOpenAI, executeToolCalls } from "../agent/toolBridge";
 
@@ -22,7 +24,11 @@ const MAX_TOOL_STEPS = 10;
 export async function mainAgentLoop(client: AzureOpenAI, mcp: McpClientHandle) {
   const modelName = process.env.AZURE_OPENAI_MODEL || "gpt-5.4-mini";
   const messageHistory: ChatCompletionMessageParam[] = [
-    { role: "system", content: "You are a helpful personal assistant called Word-PA." },
+    {
+      role: "system",
+      content:
+        "You are Word-PA, a personal assistant that creates and edits Microsoft Word documents from natural-language requests. Before calling a tool, briefly say in one sentence what you are about to do and why.",
+    },
   ];
   const stats: TokenStats = { promptTokens: 0, completionTokens: 0, cachedTokens: 0, turns: 0 };
 
@@ -64,33 +70,82 @@ async function runToolUseLoop(
 ) {
   for (let step = 0; step < MAX_TOOL_STEPS; step++) {
     const spinner = drawSpinner();
-    const response = await client.chat.completions.create({
+    const stream = await client.chat.completions.create({
       messages: messageHistory,
       max_completion_tokens: 16384,
       model: modelName,
       tools,
+      stream: true,
+      stream_options: { include_usage: true },
     });
-    updateStats(stats, response);
 
-    const assistantMsg = response.choices[0]?.message;
-    messageHistory.push(assistantMsg as ChatCompletionAssistantMessageParam);
+    let contentStarted = false;
+    let messageContent = "";
+    const partials: Record<number, { id?: string; name?: string; args: string }> = {};
 
-    const toolCalls = assistantMsg?.tool_calls ?? [];
+    for await (const chunk of stream) {
+      const delta = chunk.choices[0]?.delta;
+      if (delta?.content) {
+        if (!contentStarted) {
+          spinner.stop(pc.cyan("Word-PA"));
+          contentStarted = true;
+        }
+        process.stdout.write(delta.content);
+        messageContent += delta.content;
+      }
+      if (delta?.tool_calls) {
+        for (const tc of delta.tool_calls) {
+          const idx = tc.index ?? 0;
+          const p = partials[idx] ?? { args: "" };
+          if (tc.id) p.id = tc.id;
+          if (tc.function?.name) p.name = tc.function.name;
+          if (tc.function?.arguments) p.args += tc.function.arguments;
+          partials[idx] = p;
+        }
+      }
+      if (chunk.usage) updateTokenStats(stats, chunk);
+    }
+
+    if (contentStarted) process.stdout.write("\n");
+
+    const toolCalls: ChatCompletionMessageToolCall[] = Object.values(partials)
+      .filter((p) => p.id && p.name)
+      .map((p) => ({
+        id: p.id!,
+        type: "function" as const,
+        function: { name: p.name!, arguments: p.args },
+      }));
+
+    const assistantMsg: ChatCompletionAssistantMessageParam = {
+      role: "assistant",
+      content: messageContent || null,
+      ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+    };
+    messageHistory.push(assistantMsg);
+
     if (toolCalls.length === 0) {
-      spinner.stop(pc.cyan("Word-PA"));
-      prompt.log.message(assistantMsg?.content ?? pc.dim("(no response)"));
+      if (!contentStarted) {
+        spinner.stop(pc.cyan("Word-PA"));
+        prompt.log.message(pc.dim("(no response)"));
+      }
       return;
     }
 
-    spinner.stop(pc.yellow(`tools (${toolCalls.length})`));
+    if (!contentStarted) {
+      spinner.stop(pc.yellow(`tools (${toolCalls.length})`));
+    } else {
+      prompt.log.info(pc.yellow(`tools (${toolCalls.length})`));
+    }
+
     for (const call of toolCalls) {
-      if (call.type !== "function") continue;
-      prompt.log.info(pc.dim(`→ ${call.function.name}(${call.function.arguments})`));
+      prompt.log.info(pc.dim(`→ ${formatToolCall(call.function.name, call.function.arguments)}`));
     }
 
     const results = await executeToolCalls(mcp, toolCalls);
     for (const r of results) {
-      prompt.log.info(pc.dim(`← ${r.content}`));
+      const { text, ok } = formatToolResult(String(r.content));
+      const marker = ok ? pc.dim("←") : pc.red("←");
+      prompt.log.info(`${marker} ${pc.dim(text)}`);
       messageHistory.push(r);
     }
   }
@@ -109,7 +164,7 @@ function drawSpinner() {
   return spinner;
 }
 
-function updateStats(stats: TokenStats, response: any) {
+function updateTokenStats(stats: TokenStats, response: any) {
   stats.promptTokens += response.usage?.prompt_tokens ?? 0;
   stats.completionTokens += response.usage?.completion_tokens ?? 0;
   stats.cachedTokens += response.usage?.prompt_tokens_details?.cached_tokens ?? 0;

@@ -18,7 +18,7 @@ export async function main() {
 
   const client = new AzureOpenAI(options);
 
-  const mcp = await spawnMcpClient("bun", ["run", "src/mcp-servers/calculator/server.ts"]);
+  const mcp = await spawnMcpClient("bun", ["run", "src/mcp-servers/word-writer/server.ts"]);
   try {
     await mainAgentLoop(client, mcp);
   } finally {
