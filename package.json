@@ -10,6 +10,7 @@
     "mcp:smoke": "bun run src/agent/smokeTestCalculator.ts",
     "mcp:writer": "bun run src/mcp-servers/word-writer/server.ts",
     "mcp:writer-smoke": "bun run src/agent/smokeTestWordWriter.ts",
+    "agent:writer": "bun run src/agents/wordWriter.ts",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
     "format": "prettier --write src/",
@@ -21,6 +22,8 @@
     "@modelcontextprotocol/sdk": "^1.29.0",
     "docx": "^9.6.1",
     "gpt-tokenizer": "^3.4.0",
+    "marked": "^18.0.2",
+    "marked-terminal": "^7.3.0",
     "openai": "latest",
     "picocolors": "^1.1.1",
     "zod": "^4.3.6"

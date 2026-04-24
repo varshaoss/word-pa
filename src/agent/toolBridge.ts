@@ -4,7 +4,7 @@ import type {
   ChatCompletionMessageToolCall,
   ChatCompletionToolMessageParam,
 } from "openai/resources";
-import type { McpClientHandle } from "./mcpClient";
+import type { ToolRunner } from "./localTools";
 
 // maps MCP tools to OpenAI ChatCompletionTool format for function calls
 export function mcpToolsToOpenAI(tools: Tool[]): ChatCompletionTool[] {
@@ -19,17 +19,17 @@ export function mcpToolsToOpenAI(tools: Tool[]): ChatCompletionTool[] {
 }
 
 export async function executeToolCalls(
-  mcp: McpClientHandle,
+  toolRunner: ToolRunner,
   toolCalls: ChatCompletionMessageToolCall[]
 ): Promise<ChatCompletionToolMessageParam[]> {
   const out: ChatCompletionToolMessageParam[] = [];
   for (const call of toolCalls) {
-    out.push({ role: "tool", tool_call_id: call.id, content: await runOne(mcp, call) });
+    out.push({ role: "tool", tool_call_id: call.id, content: await runOne(toolRunner, call) });
   }
   return out;
 }
 
-async function runOne(mcp: McpClientHandle, call: ChatCompletionMessageToolCall): Promise<string> {
+async function runOne(toolRunner: ToolRunner, call: ChatCompletionMessageToolCall): Promise<string> {
   if (call.type !== "function") {
     return errResult(`unsupported tool call type: ${call.type}`);
   }
@@ -40,7 +40,7 @@ async function runOne(mcp: McpClientHandle, call: ChatCompletionMessageToolCall)
     return errResult(`invalid JSON arguments: ${String(err)}`);
   }
   try {
-    const result = (await mcp.callTool(call.function.name, args)) as CallToolResult;
+    const result = (await toolRunner.callTool(call.function.name, args)) as CallToolResult;
     const text = result.content.map((c) => (c.type === "text" ? c.text : `[${c.type}]`)).join("");
     return JSON.stringify({ ok: !result.isError, result: text });
   } catch (err) {
