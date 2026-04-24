@@ -17,10 +17,25 @@ export function formatToolCall(name: string, rawArgs: string): string {
     const kinds = summarizeSections(args.sections);
     return `${name}(path=${path}${kinds ? `, ${kinds}` : ""})`;
   }
+  if (
+    (name === "read_document" ||
+      name === "list_sections" ||
+      name === "get_section" ||
+      name === "delegate_to_validator") &&
+    isRecord(args)
+  ) {
+    const path = typeof args.path === "string" ? args.path : "?";
+    const extra =
+      typeof args.heading === "string" ? `, heading=${JSON.stringify(args.heading)}` : "";
+    return `${name}(path=${path}${extra})`;
+  }
   return `${name}(${compactArgs(args)})`;
 }
 
-export function formatToolResult(rawContent: string): { text: string; ok: boolean } {
+export function formatToolResult(
+  rawContent: string,
+  toolName?: string
+): { text: string; ok: boolean } {
   try {
     const parsed = JSON.parse(rawContent);
     if (isRecord(parsed)) {
@@ -31,12 +46,30 @@ export function formatToolResult(rawContent: string): { text: string; ok: boolea
           : typeof parsed.error === "string"
             ? parsed.error
             : rawContent;
-      return { text, ok };
+      if (toolName === "delegate_to_validator" && ok && typeof parsed.result === "string") {
+        const pretty = summarizeValidatorReport(parsed.result);
+        if (pretty) return { text: pretty, ok };
+      }
+      return { text: text.length > 300 ? `${text.slice(0, 297)}…` : text, ok };
     }
   } catch {
     // fall through
   }
   return { text: rawContent, ok: true };
+}
+
+function summarizeValidatorReport(resultText: string): string | null {
+  try {
+    const inner = JSON.parse(resultText);
+    if (!isRecord(inner)) return null;
+    const verdict = typeof inner.verdict === "string" ? inner.verdict : "?";
+    const summary = typeof inner.summary === "string" ? inner.summary : "";
+    const steps = typeof inner.steps === "number" ? inner.steps : "?";
+    const cost = typeof inner.cost === "string" ? inner.cost : "?";
+    return `[${verdict}] ${summary} (${steps} steps, ${cost})`;
+  } catch {
+    return null;
+  }
 }
 
 function summarizeSections(sections: unknown): string {

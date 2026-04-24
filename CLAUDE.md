@@ -18,7 +18,7 @@ No test runner is wired up yet.
 
 ## Architecture
 
-Target layout and principles are spelled out in `plan.md` — read it before making structural changes. Current code is mid-migration toward that plan; not every directory in the plan exists yet.
+Target layout and principles are spelled out in `plans/plan.md` — read it before making structural changes. Current code is mid-migration toward that plan; not every directory in the plan exists yet.
 
 **Core shape: hand-rolled agent loop, no frameworks. MCP is used only as the tool transport.**
 
@@ -31,7 +31,7 @@ Target layout and principles are spelled out in `plan.md` — read it before mak
 
 ### Where the plan diverges from current code
 
-`plan.md` describes sub-agent delegation (orchestrator holds only `delegate_to_*` fns; sub-agents own MCP). Today the orchestrator calls MCP tools directly and there are no sub-agents, no `agentLoop` abstraction, no validator/web/scheduler/memory servers. Treat the plan as the direction of travel, not the current state.
+`plans/plan.md` describes sub-agent delegation (orchestrator holds only `delegate_to_*` fns; sub-agents own MCP). Today the orchestrator calls MCP tools directly and there are no sub-agents, no `agentLoop` abstraction, no validator/web/scheduler/memory servers. Treat the plan as the direction of travel, not the current state.
 
 ### Adding a new MCP tool to the docs server
 
@@ -40,6 +40,10 @@ Register with `server.registerTool(name, { description, inputSchema }, handler)`
 ### Adding a new MCP server
 
 Follow the pattern in `src/mcp-servers/docs/server.ts` (McpServer over `StdioServerTransport`). Add a `mcp:<name>` script to `package.json`. From the orchestrator side, spawn via `spawnMcpClient("bun", ["run", "src/mcp-servers/<name>/server.ts"])` in `src/index.ts`.
+
+## Plans
+
+Planning documents live in `plans/` at the repo root. `plans/plan.md` is the top-level roadmap; phase- or feature-specific plans go in `plans/plan-<topic>.md` (e.g. `plans/plan-validator.md`). When the user asks for a new plan, write it there — not to `~/.claude/plans/` and not loose at the repo root.
 
 ## Decision log
 

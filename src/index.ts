@@ -18,6 +18,7 @@ export async function main() {
 
   const client = new AzureOpenAI(options);
 
+  // Orchestrator holds the docs MCP client. Sub-agents (e.g. validator) spawn their own on demand.
   const mcp = await spawnMcpClient("bun", ["run", "src/mcp-servers/docs/server.ts"]);
   try {
     await mainAgentLoop(client, mcp);
