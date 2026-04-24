@@ -1,6 +1,6 @@
 import { TextPrompt } from "@clack/core";
 import pc from "picocolors";
-import { divider } from "./divider";
+import { divider } from "./render";
 
 export type InlineTextOptions = {
   symbol?: string;
