@@ -7,10 +7,10 @@ import {
 } from "openai/resources";
 import * as prompt from "@clack/prompts";
 import pc from "picocolors";
-import { userMessageInput } from "../UI/inlineText";
-import { formatToolCall, formatToolResult } from "../UI/formatToolCall";
-import type { McpClientHandle } from "../agent/mcpClient";
-import { mcpToolsToOpenAI, executeToolCalls } from "../agent/toolBridge";
+import { userMessageInput } from "../ui/cli";
+import { formatToolCall, formatToolResult } from "../ui/render";
+import type { McpClientHandle } from "../core/mcpClient";
+import { mcpToolsToOpenAI, executeToolCalls } from "../core/toolBridge";
 
 type TokenStats = {
   promptTokens: number;

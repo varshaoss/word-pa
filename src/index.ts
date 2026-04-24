@@ -1,6 +1,6 @@
 import { AzureOpenAI } from "openai";
-import { mainAgentLoop } from "./Orchestrator/mainAgent";
-import { spawnMcpClient } from "./agent/mcpClient";
+import { mainAgentLoop } from "./orchestrator";
+import { spawnMcpClient } from "./core/mcpClient";
 
 export async function main() {
   const deployment = process.env.AZURE_OPENAI_DEPLOYMENT;
@@ -18,7 +18,7 @@ export async function main() {
 
   const client = new AzureOpenAI(options);
 
-  const mcp = await spawnMcpClient("bun", ["run", "src/mcp-servers/word-writer/server.ts"]);
+  const mcp = await spawnMcpClient("bun", ["run", "src/mcp-servers/docs/server.ts"]);
   try {
     await mainAgentLoop(client, mcp);
   } finally {
