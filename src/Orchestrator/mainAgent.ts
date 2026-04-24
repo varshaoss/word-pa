@@ -36,7 +36,18 @@ export async function mainAgentLoop(client: AzureOpenAI, mcp: McpClientHandle) {
   //   console.log(pc.cyan(`loaded ${mcpTools.length} tools from MCP client:`), mcpTools);
   const tools: ChatCompletionTool[] = mcpToolsToOpenAI(mcpTools);
 
-  prompt.intro(pc.bgCyan(pc.black("\n \n Word-PA \n ")));
+  const cols = process.stdout.columns ?? 80;
+  const wordText = "  Word ";
+  const paText = " PA  ";
+  const sepText = "  ─  ";
+  const tagText = "your personal AI assistant";
+  const pad = " ".repeat(
+    Math.max(0, cols - wordText.length - paText.length - sepText.length - tagText.length - 4)
+  );
+  prompt.intro(
+    pc.bold(pc.bgCyan(pc.black(wordText))) +
+      pc.bgBlue(pc.bold(pc.white(paText)) + pc.dim(sepText) + pc.italic(pc.dim(tagText)) + pad)
+  );
   prompt.log.info(pc.dim(`tools: ${mcpTools.map((t) => t.name).join(", ")}`));
 
   while (true) {
