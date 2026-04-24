@@ -1,4 +1,3 @@
-
 ## to test
 
 `npx @modelcontextprotocol/inspector <command> <arg1> <arg2>`
