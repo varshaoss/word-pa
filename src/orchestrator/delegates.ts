@@ -1,8 +1,9 @@
 import type { AzureOpenAI } from "openai";
 import { z } from "zod";
 import type { LocalTool } from "../core/types";
-import { runValidatorAgent } from "../subagents/validator/agent";
-import { runWebAgent } from "../subagents/web/agent";
+import { runValidatorAgent } from "../subagents/validator/validatorAgent";
+import { runWebAgent } from "../subagents/web/webAgent";
+import { runFilesAgent } from "../subagents/files/fileSearchAgent";
 
 export type DelegateDeps = {
   azureClient: AzureOpenAI;
@@ -16,6 +17,10 @@ const validatorArgs = z.object({
 const webArgs = z.object({
   query: z.string(),
   maxResults: z.number().int().min(1).max(10).optional(),
+});
+
+const filesArgs = z.object({
+  query: z.string(),
 });
 
 export function buildDelegates(deps: DelegateDeps): LocalTool[] {
@@ -94,6 +99,41 @@ export function buildDelegates(deps: DelegateDeps): LocalTool[] {
         const result = await runWebAgent({
           query: parsed.data.query,
           maxResults: parsed.data.maxResults,
+          client: deps.azureClient,
+        });
+        return {
+          summary: result.summary,
+          sources: result.report?.sources ?? [],
+          cost: `${result.costCents.toFixed(2)}¢`,
+          steps: result.stepsUsed,
+          exitReason: result.exitReason,
+          ...(result.parseError ? { parseError: result.parseError } : {}),
+        };
+      },
+    },
+    {
+      kind: "local",
+      name: "delegate_to_files",
+      description:
+        "Search the user's local project files (notes, specs, prior docs) and return a short summary with the file paths used. Hybrid lexical + semantic search. Use this whenever the user asks something that depends on the contents of their own files. Returns { summary, sources: [{ path, snippet?, score? }] }.",
+      jsonSchema: {
+        type: "object",
+        properties: {
+          query: {
+            type: "string",
+            description: "The search query in plain English. Be specific.",
+          },
+        },
+        required: ["query"],
+        additionalProperties: false,
+      },
+      run: async (raw) => {
+        const parsed = filesArgs.safeParse(raw);
+        if (!parsed.success) {
+          throw new Error(`invalid args: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
+        }
+        const result = await runFilesAgent({
+          query: parsed.data.query,
           client: deps.azureClient,
         });
         return {
