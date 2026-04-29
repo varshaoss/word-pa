@@ -29,6 +29,12 @@ export function formatToolCall(name: string, rawArgs: string): string {
       typeof args.heading === "string" ? `, heading=${JSON.stringify(args.heading)}` : "";
     return `${name}(path=${path}${extra})`;
   }
+  if (name === "delegate_to_web" && isRecord(args)) {
+    const q = typeof args.query === "string" ? args.query : "?";
+    const m = typeof args.maxResults === "number" ? `, max=${args.maxResults}` : "";
+    const truncated = q.length > 60 ? `${q.slice(0, 57)}…` : q;
+    return `${name}(query=${JSON.stringify(truncated)}${m})`;
+  }
   return `${name}(${compactArgs(args)})`;
 }
 
@@ -50,6 +56,10 @@ export function formatToolResult(
         const pretty = summarizeValidatorReport(parsed.result);
         if (pretty) return { text: pretty, ok };
       }
+      if (toolName === "delegate_to_web" && ok && typeof parsed.result === "string") {
+        const pretty = summarizeWebReport(parsed.result);
+        if (pretty) return { text: pretty, ok };
+      }
       return { text: text.length > 300 ? `${text.slice(0, 297)}…` : text, ok };
     }
   } catch {
@@ -67,6 +77,21 @@ function summarizeValidatorReport(resultText: string): string | null {
     const steps = typeof inner.steps === "number" ? inner.steps : "?";
     const cost = typeof inner.cost === "string" ? inner.cost : "?";
     return `[${verdict}] ${summary} (${steps} steps, ${cost})`;
+  } catch {
+    return null;
+  }
+}
+
+function summarizeWebReport(resultText: string): string | null {
+  try {
+    const inner = JSON.parse(resultText);
+    if (!isRecord(inner)) return null;
+    const summary = typeof inner.summary === "string" ? inner.summary : "";
+    const sourceCount = Array.isArray(inner.sources) ? inner.sources.length : 0;
+    const steps = typeof inner.steps === "number" ? inner.steps : "?";
+    const cost = typeof inner.cost === "string" ? inner.cost : "?";
+    const truncated = summary.length > 160 ? `${summary.slice(0, 157)}…` : summary;
+    return `[${sourceCount} sources] ${truncated} (${steps} steps, ${cost})`;
   } catch {
     return null;
   }

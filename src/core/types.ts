@@ -57,3 +57,15 @@ export const validatorReportSchema = z.object({
 });
 
 export type ValidatorReport = z.infer<typeof validatorReportSchema>;
+
+export const webReportSchema = z.object({
+  summary: z.string(),
+  sources: z.array(
+    z.object({
+      url: z.string(),
+      title: z.string(),
+    })
+  ),
+});
+
+export type WebReport = z.infer<typeof webReportSchema>;
