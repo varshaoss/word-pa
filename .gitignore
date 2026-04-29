@@ -141,3 +141,6 @@ vite.config.ts.timestamp-*
 # local claude files
 .claude/
 .claude/settings.local.json
+
+# files MCP per-project index + cached embedding model
+.word-pa/

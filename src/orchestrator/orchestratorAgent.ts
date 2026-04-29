@@ -2,6 +2,8 @@ import { AzureOpenAI } from "openai";
 import { ChatCompletionMessageParam } from "openai/resources";
 import * as prompt from "@clack/prompts";
 import pc from "picocolors";
+import { resolve } from "node:path";
+import { stat } from "node:fs/promises";
 import { userMessageInput } from "../ui/cli";
 import { formatToolCall, formatToolResult, createMarkdownStream } from "../ui/render";
 import type { McpClientHandle } from "../core/mcpClient";
@@ -9,6 +11,8 @@ import { mcpToolsToInternal } from "../core/toolBridge";
 import { agentLoop, type AgentEvent } from "../core/agentLoop";
 import type { Tool } from "../core/types";
 import { buildDelegates } from "./delegates";
+import { listRoots, registerRoot } from "./state";
+import { addRoot } from "../subagents/files/client";
 
 type TokenStats = {
   promptTokens: number;
@@ -21,15 +25,14 @@ type TokenStats = {
 const MAX_TOOL_STEPS = 10;
 const MAX_COST_CENTS = 50;
 
-export async function mainAgentLoop(client: AzureOpenAI, mcp: McpClientHandle) {
+export async function mainAgentLoop(
+  client: AzureOpenAI,
+  mcp: McpClientHandle,
+  opts: { primaryRoot: string }
+) {
   const modelName = process.env.AZURE_OPENAI_MODEL || "gpt-5.4-mini";
-  const messageHistory: ChatCompletionMessageParam[] = [
-    {
-      role: "system",
-      content:
-        "You are Word-PA, a personal assistant that creates and edits Microsoft Word documents from natural-language requests. Before calling a tool, briefly say in one sentence what you are about to do and why.",
-    },
-  ];
+  const systemPrompt = await Bun.file("src/orchestrator/prompt.md").text();
+  const messageHistory: ChatCompletionMessageParam[] = [{ role: "system", content: systemPrompt }];
   const stats: TokenStats = {
     promptTokens: 0,
     completionTokens: 0,
@@ -38,6 +41,9 @@ export async function mainAgentLoop(client: AzureOpenAI, mcp: McpClientHandle) {
     costCents: 0,
   };
 
+  // The orchestrator only sees the docs MCP tools + delegate_* functions.
+  // File-search lives entirely behind delegate_to_files; the files sub-agent
+  // owns its MCP client (lazily spawned in subagents/files/client.ts).
   const mcpTools = mcpToolsToInternal(await mcp.listTools());
   const delegates = buildDelegates({ azureClient: client });
   const tools: Tool[] = [...mcpTools, ...delegates];
@@ -55,10 +61,24 @@ export async function mainAgentLoop(client: AzureOpenAI, mcp: McpClientHandle) {
       pc.bgBlue(pc.bold(pc.white(paText)) + pc.dim(sepText) + pc.italic(pc.dim(tagText)) + pad)
   );
   prompt.log.info(pc.dim(`tools: ${tools.map((t) => t.name).join(", ")}`));
+  prompt.log.info(pc.dim(`primary root: ${opts.primaryRoot}`));
+
+  await indexRootForUi(opts.primaryRoot, "primary root");
 
   while (true) {
     const userMessage = await userMessageInput();
-    if (prompt.isCancel(userMessage) || isExitCommand(userMessage)) break;
+    if (prompt.isCancel(userMessage)) break;
+
+    const cmd = parseSlashCommand(userMessage);
+    if (cmd?.kind === "exit") break;
+    if (cmd?.kind === "add-dir") {
+      await handleAddDir(cmd.path);
+      continue;
+    }
+    if (cmd?.kind === "roots") {
+      prompt.log.info(`roots: ${listRoots().join(", ") || "(none)"}`);
+      continue;
+    }
 
     messageHistory.push({ role: "user", content: userMessage });
 
@@ -167,9 +187,60 @@ async function runOrchestratorTurn(
   });
 }
 
-function isExitCommand(message: string): boolean {
-  const exitCommands = ["/exit", "/q", "/quit"];
-  return exitCommands.includes(message.toLowerCase());
+type SlashCommand = { kind: "exit" } | { kind: "add-dir"; path: string } | { kind: "roots" };
+
+function parseSlashCommand(message: string): SlashCommand | null {
+  const trimmed = message.trim();
+  if (!trimmed.startsWith("/")) return null;
+  const lower = trimmed.toLowerCase();
+  if (lower === "/exit" || lower === "/q" || lower === "/quit") return { kind: "exit" };
+  if (lower === "/roots") return { kind: "roots" };
+  if (lower.startsWith("/add-dir")) {
+    const arg = trimmed.slice("/add-dir".length).trim();
+    if (!arg) return { kind: "add-dir", path: "" };
+    return { kind: "add-dir", path: arg };
+  }
+  return null;
+}
+
+async function handleAddDir(raw: string) {
+  if (!raw) {
+    prompt.log.warn("usage: /add-dir <path>");
+    return;
+  }
+  const abs = resolve(raw);
+  try {
+    const s = await stat(abs);
+    if (!s.isDirectory()) {
+      prompt.log.error(`not a directory: ${abs}`);
+      return;
+    }
+  } catch (err) {
+    prompt.log.error(`cannot access ${abs}: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+  await indexRootForUi(abs, `/add-dir ${raw}`);
+}
+
+async function indexRootForUi(abs: string, label: string) {
+  const spinner = prompt.spinner();
+  spinner.start(`indexing ${label} (${abs})`);
+  try {
+    const outcome = await addRoot(abs);
+    if (!outcome.ok) {
+      spinner.stop(pc.red(`failed: ${outcome.error.slice(0, 120)}`));
+      return;
+    }
+    registerRoot(abs);
+    const s = outcome.stats;
+    spinner.stop(
+      pc.green(
+        `indexed ${label} — ${s.filesScanned} scanned, ${s.filesIndexed} new, ${s.filesUnchanged} unchanged, ${s.chunksWritten} chunks`
+      )
+    );
+  } catch (err) {
+    spinner.stop(pc.red(`add_root failed: ${err instanceof Error ? err.message : String(err)}`));
+  }
 }
 
 function drawStats(stats: TokenStats) {

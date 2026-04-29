@@ -69,3 +69,16 @@ export const webReportSchema = z.object({
 });
 
 export type WebReport = z.infer<typeof webReportSchema>;
+
+export const filesReportSchema = z.object({
+  summary: z.string(),
+  sources: z.array(
+    z.object({
+      path: z.string(),
+      snippet: z.string().optional(),
+      score: z.number().optional(),
+    })
+  ),
+});
+
+export type FilesReport = z.infer<typeof filesReportSchema>;
