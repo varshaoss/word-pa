@@ -2,6 +2,7 @@ import type { AzureOpenAI } from "openai";
 import { z } from "zod";
 import type { LocalTool } from "../core/types";
 import { runValidatorAgent } from "../subagents/validator/agent";
+import { runWebAgent } from "../subagents/web/agent";
 
 export type DelegateDeps = {
   azureClient: AzureOpenAI;
@@ -10,6 +11,11 @@ export type DelegateDeps = {
 const validatorArgs = z.object({
   path: z.string(),
   originalTask: z.string(),
+});
+
+const webArgs = z.object({
+  query: z.string(),
+  maxResults: z.number().int().min(1).max(10).optional(),
 });
 
 export function buildDelegates(deps: DelegateDeps): LocalTool[] {
@@ -50,6 +56,49 @@ export function buildDelegates(deps: DelegateDeps): LocalTool[] {
           summary: result.summary,
           scores: result.report?.scores,
           critique: result.report?.critique,
+          cost: `${result.costCents.toFixed(2)}¢`,
+          steps: result.stepsUsed,
+          exitReason: result.exitReason,
+          ...(result.parseError ? { parseError: result.parseError } : {}),
+        };
+      },
+    },
+    {
+      kind: "local",
+      name: "delegate_to_web",
+      description:
+        "Search the web for current information and return a short summary with source URLs. Use when the user asks about something that would not be in their local files (current events, latest specs/standards, recent product details) or explicitly says to look something up. Returns { summary, sources: [{ url, title }] }.",
+      jsonSchema: {
+        type: "object",
+        properties: {
+          query: {
+            type: "string",
+            description: "The search query in plain English. Be specific.",
+          },
+          maxResults: {
+            type: "integer",
+            minimum: 1,
+            maximum: 10,
+            description:
+              "Optional soft hint for the maximum number of sources to return in the final report. The sub-agent treats this as guidance, not a hard cap.",
+          },
+        },
+        required: ["query"],
+        additionalProperties: false,
+      },
+      run: async (raw) => {
+        const parsed = webArgs.safeParse(raw);
+        if (!parsed.success) {
+          throw new Error(`invalid args: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
+        }
+        const result = await runWebAgent({
+          query: parsed.data.query,
+          maxResults: parsed.data.maxResults,
+          client: deps.azureClient,
+        });
+        return {
+          summary: result.summary,
+          sources: result.report?.sources ?? [],
           cost: `${result.costCents.toFixed(2)}¢`,
           steps: result.stepsUsed,
           exitReason: result.exitReason,

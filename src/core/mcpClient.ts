@@ -11,9 +11,13 @@ export type McpClientHandle = {
 export async function spawnMcpClient(
   command: string,
   args: string[] = [],
-  clientName = "word-pa"
+  clientName = "word-pa",
+  env?: Record<string, string>
 ): Promise<McpClientHandle> {
-  const transport = new StdioClientTransport({ command, args, stderr: "inherit" });
+  // The MCP SDK's StdioClientTransport only forwards a small allowlist of env vars
+  // (PATH, HOME, etc.) by default — anything in `env` is merged in on top, so this
+  // is how we hand secrets like API keys to a child MCP server.
+  const transport = new StdioClientTransport({ command, args, stderr: "inherit", env });
   const client = new Client({ name: clientName, version: "0.1.0" });
   await client.connect(transport);
 

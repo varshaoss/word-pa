@@ -13,6 +13,21 @@ Condensed record of significant architectural changes and decisions. Newest entr
 
 ---
 
+## 2026-04-29 — Web sub-agent (P3)
+
+**What:** Shipped the P3 web research sub-agent. New: `src/subagents/web/{agent.ts,prompt.md}` (`runWebAgent({ query, maxResults? })` — spawns Tavily MCP via `npx -y tavily-mcp@latest`, runs `agentLoop`, parses strict JSON `{ summary, sources: [{ url, title }] }`), `src/core/jsonExtract.ts` (lifted `extractJson` + `lastAssistantText` out of validator so both sub-agents share one parser), `webReportSchema` + `WebReport` in `src/core/types.ts`. Modified: `src/orchestrator/delegates.ts` adds `delegate_to_web`; `src/ui/render.ts` adds `formatToolCall` + `summarizeWebReport` branches; `.env.example` adds `TAVILY_API_KEY` and optional `AZURE_OPENAI_WEB_MODEL`. Budget: `maxSteps=8`, `maxCostCents=15` (higher than validator's 6/10 because `tavily-extract` returns can dominate token cost). Hard caps in the prompt: 3 searches, 2 fetches.
+
+**Why:** P3 in `plans/plan.md` calls for off-the-shelf search + fetch MCP, no custom server. Picked Tavily over Brave because it's agent-tuned (relevance-scored summarized results) and bundles `tavily-extract`, which collapses search+fetch into one MCP server — no second child process needed in v1. Cloud is justified here despite the user's "default local" rule because there is no viable local web index; local-over-cloud is preserved everywhere else. Pre-flight `TAVILY_API_KEY` check returns a clean error result before spawning the MCP. Errors-as-results throughout: missing key, MCP spawn failure, parse failures, and budget cap all surface as tool results, not exceptions. Output schema `{ summary, sources }` is fixed now so the docs sub-agent (P1) can consume `sources[]` directly into a References section without API churn. See `plans/plan-web.md`.
+
+**Follow-ups:**
+
+- Citation pass-through: when the docs sub-agent (P1) ships, it should accept `sources[]` and emit a "References" section so web-derived documents preserve provenance.
+- Add a separate fetch MCP (e.g. `@kazuph/mcp-fetch`) only if `tavily-extract` proves insufficient for paywalled / JS-heavy pages.
+- Rate-limit handling: detect Tavily 429s in the MCP error result and surface a friendlier `exitReason`.
+- First run pays an `npx` cold-start to download `tavily-mcp`; subsequent runs are cached. Document in README when one exists.
+
+---
+
 ## 2026-04-24 — Validator sub-agent (P2) + agentLoop primitive
 
 **What:** Shipped the P2 validator sub-agent as the first sub-agent in the new architecture, plus the minimum scaffolding it forced into existence. New: `src/core/agentLoop.ts` (generic think/act/observe with cost budget + event hooks), `src/core/types.ts` (`Tool`, `AgentResult`, `ValidatorReport` + Zod schema), `src/core/pricing.ts` (per-model cents/token table), `src/subagents/validator/{agent.ts,prompt.md}` (LLM-as-judge with strict JSON output), `src/orchestrator/delegates.ts` (`delegate_to_validator` local tool), read tools on the docs MCP server (`read_document`, `list_sections`, `get_section`). `toolBridge.ts` now dispatches both MCP and local tools from one unified tool list. Orchestrator was refactored to consume `agentLoop` via event callbacks; UI behavior is unchanged. Added `mammoth` dep for .docx → HTML parsing; fixed the pre-existing `CustomToolCall` tsc error in the orchestrator while touching the file.
