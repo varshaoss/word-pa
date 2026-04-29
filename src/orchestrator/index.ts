@@ -3,7 +3,7 @@ import { ChatCompletionMessageParam } from "openai/resources";
 import * as prompt from "@clack/prompts";
 import pc from "picocolors";
 import { userMessageInput } from "../ui/cli";
-import { formatToolCall, formatToolResult } from "../ui/render";
+import { formatToolCall, formatToolResult, createMarkdownStream } from "../ui/render";
 import type { McpClientHandle } from "../core/mcpClient";
 import { mcpToolsToInternal } from "../core/toolBridge";
 import { agentLoop, type AgentEvent } from "../core/agentLoop";
@@ -89,6 +89,7 @@ async function runOrchestratorTurn(
 ) {
   let spinner: ReturnType<typeof prompt.spinner> | null = null;
   let contentStarted = false;
+  const md = createMarkdownStream();
 
   const handleEvent = (e: AgentEvent) => {
     switch (e.kind) {
@@ -96,6 +97,7 @@ async function runOrchestratorTurn(
         spinner = prompt.spinner();
         spinner.start("thinking");
         contentStarted = false;
+        md.reset();
         return;
       case "text_delta":
         if (!contentStarted && spinner) {
@@ -103,7 +105,7 @@ async function runOrchestratorTurn(
           spinner = null;
           contentStarted = true;
         }
-        process.stdout.write(e.delta);
+        process.stdout.write(md.write(e.delta));
         return;
       case "usage":
         stats.promptTokens += e.usage.promptTokens;
@@ -113,7 +115,11 @@ async function runOrchestratorTurn(
         stats.costCents += e.stepCostCents;
         return;
       case "assistant_turn_end":
-        if (contentStarted) process.stdout.write("\n");
+        if (contentStarted) {
+          const tail = md.flush();
+          if (tail) process.stdout.write(tail);
+          process.stdout.write("\n");
+        }
         if (e.toolCallCount > 0) {
           if (!contentStarted && spinner) {
             spinner.stop(pc.yellow(`tools (${e.toolCallCount})`));

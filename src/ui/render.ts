@@ -5,6 +5,67 @@ export function divider() {
   console.log(pc.dim("─".repeat(width)));
 }
 
+export type MarkdownStream = {
+  write(delta: string): string;
+  flush(): string;
+  reset(): void;
+};
+
+// Line-buffered markdown renderer for streamed assistant text. Inline tokens
+// (bold/italic/code) that span a newline won't be rendered, but headings,
+// lists, and same-line emphasis work — which covers the streaming case.
+export function createMarkdownStream(): MarkdownStream {
+  let buf = "";
+  return {
+    write(delta: string): string {
+      buf += delta;
+      let out = "";
+      let idx = buf.indexOf("\n");
+      while (idx !== -1) {
+        const line = buf.slice(0, idx);
+        buf = buf.slice(idx + 1);
+        out += renderMarkdownLine(line) + "\n";
+        idx = buf.indexOf("\n");
+      }
+      return out;
+    },
+    flush(): string {
+      if (!buf) return "";
+      const line = buf;
+      buf = "";
+      return renderMarkdownLine(line);
+    },
+    reset(): void {
+      buf = "";
+    },
+  };
+}
+
+function renderMarkdownLine(line: string): string {
+  const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+  if (heading) {
+    const level = heading[1].length;
+    const text = renderInlineMarkdown(heading[2]);
+    if (level === 1) return pc.bold(pc.cyan(text));
+    if (level === 2) return pc.bold(pc.blue(text));
+    return pc.bold(text);
+  }
+  const ul = /^(\s*)[-*+]\s+(.*)$/.exec(line);
+  if (ul) return `${ul[1]}${pc.cyan("•")} ${renderInlineMarkdown(ul[2])}`;
+  const ol = /^(\s*)(\d+)\.\s+(.*)$/.exec(line);
+  if (ol) return `${ol[1]}${pc.cyan(`${ol[2]}.`)} ${renderInlineMarkdown(ol[3])}`;
+  return renderInlineMarkdown(line);
+}
+
+function renderInlineMarkdown(text: string): string {
+  let out = text.replace(/`([^`]+)`/g, (_, c: string) => pc.yellow(c));
+  out = out.replace(/\*\*([^*\n]+)\*\*/g, (_, c: string) => pc.bold(c));
+  out = out.replace(/__([^_\n]+)__/g, (_, c: string) => pc.bold(c));
+  out = out.replace(/(?<![*\w])\*([^*\n]+)\*(?!\w)/g, (_, c: string) => pc.italic(c));
+  out = out.replace(/(?<![_\w])_([^_\n]+)_(?!\w)/g, (_, c: string) => pc.italic(c));
+  return out;
+}
+
 export function formatToolCall(name: string, rawArgs: string): string {
   let args: unknown;
   try {
