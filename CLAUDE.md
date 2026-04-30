@@ -54,3 +54,11 @@ After significant changes or decisions (architectural shifts, new sub-agents/MCP
 - ESM only (`"type": "module"`); import paths are extensionless (bundler moduleResolution).
 - Prettier + ESLint (flat config) are the source of truth for style — run `format` and `lint` before finishing.
 - Exit commands in the REPL: `/exit`, `/q`, `/quit`.
+
+## Line endings
+
+This repo enforces LF via `.gitattributes`. When creating new files on
+Windows, write LF (`\n`) not CRLF (`\r\n`). Don't run formatters that
+rewrite line endings to CRLF. If `git status` shows whole-file diffs that
+look like only line-ending changes, run `git add --renormalize .` rather
+than committing them.
