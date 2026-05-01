@@ -13,6 +13,7 @@ import type { Tool } from "../core/types";
 import { buildDelegates } from "./delegates";
 import { listRoots, registerRoot } from "./state";
 import { addRoot } from "../subagents/files/client";
+import { createConversationLog } from "./conversationLog";
 
 type TokenStats = {
   promptTokens: number;
@@ -63,6 +64,16 @@ export async function mainAgentLoop(
   prompt.log.info(pc.dim(`tools: ${tools.map((t) => t.name).join(", ")}`));
   prompt.log.info(pc.dim(`primary root: ${opts.primaryRoot}`));
 
+  let convLog: Awaited<ReturnType<typeof createConversationLog>> | null = null;
+  try {
+    convLog = await createConversationLog();
+    prompt.log.info(pc.dim(`transcript: ${convLog.path}`));
+  } catch (err) {
+    prompt.log.warn(
+      `couldn't open transcript: ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
+
   await indexRootForUi(opts.primaryRoot, "primary root");
 
   while (true) {
@@ -82,14 +93,25 @@ export async function mainAgentLoop(
 
     messageHistory.push({ role: "user", content: userMessage });
 
+    let turnOk = true;
     try {
       await runOrchestratorTurn(client, modelName, messageHistory, tools, mcp, stats);
     } catch (err) {
       prompt.log.error(err instanceof Error ? err.message : String(err));
-      continue;
+      turnOk = false;
     }
 
-    drawStats(stats);
+    if (convLog) {
+      try {
+        await convLog.append(messageHistory);
+      } catch (err) {
+        prompt.log.warn(
+          `couldn't append transcript: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+    }
+
+    if (turnOk) drawStats(stats);
   }
 
   prompt.outro(

@@ -8,6 +8,7 @@
     "start": "bun run src/index.ts",
     "mcp:docs": "bun run src/mcp-servers/docs/server.ts",
     "mcp:files": "bun run src/mcp-servers/files/server.ts",
+    "mcp:memory": "bun run src/mcp-servers/memory/server.ts",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
     "format": "prettier --write src/",

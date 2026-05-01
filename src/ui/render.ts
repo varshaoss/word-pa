@@ -96,6 +96,18 @@ export function formatToolCall(name: string, rawArgs: string): string {
     const truncated = q.length > 60 ? `${q.slice(0, 57)}…` : q;
     return `${name}(query=${JSON.stringify(truncated)}${m})`;
   }
+  if (name === "delegate_to_memory" && isRecord(args)) {
+    const action = typeof args.action === "string" ? args.action : "?";
+    const topic = typeof args.topic === "string" ? args.topic : undefined;
+    const ctxLen = typeof args.context === "string" ? args.context.length : 0;
+    const parts = [`action=${action}`];
+    if (topic) {
+      const t = topic.length > 60 ? `${topic.slice(0, 57)}…` : topic;
+      parts.push(`topic=${JSON.stringify(t)}`);
+    }
+    if (ctxLen > 0) parts.push(`context=[${ctxLen} chars]`);
+    return `${name}(${parts.join(", ")})`;
+  }
   return `${name}(${compactArgs(args)})`;
 }
 
