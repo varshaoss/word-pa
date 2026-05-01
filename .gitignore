@@ -144,3 +144,5 @@ vite.config.ts.timestamp-*
 
 # files MCP per-project index + cached embedding model
 .word-pa/
+
+memory/

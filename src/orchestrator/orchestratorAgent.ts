@@ -14,6 +14,7 @@ import { buildDelegates } from "./delegates";
 import { listRoots, registerRoot } from "./state";
 import { addRoot } from "../subagents/files/client";
 import { createConversationLog } from "./conversationLog";
+import { maybeCompact } from "../core/compaction";
 
 type TokenStats = {
   promptTokens: number;
@@ -21,10 +22,13 @@ type TokenStats = {
   cachedTokens: number;
   turns: number;
   costCents: number;
+  lastPromptTokens: number;
 };
 
 const MAX_TOOL_STEPS = 10;
 const MAX_COST_CENTS = 50;
+const COMPACTION_THRESHOLD_TOKENS = Number(process.env.COMPACTION_THRESHOLD_TOKENS ?? "90000");
+const COMPACTION_KEEP_LAST_TURNS = Number(process.env.COMPACTION_KEEP_LAST_TURNS ?? "4");
 
 export async function mainAgentLoop(
   client: AzureOpenAI,
@@ -32,6 +36,7 @@ export async function mainAgentLoop(
   opts: { primaryRoot: string }
 ) {
   const modelName = process.env.AZURE_OPENAI_MODEL || "gpt-5.4-mini";
+  const compactionModel = process.env.AZURE_OPENAI_COMPACTION_MODEL || modelName;
   const systemPrompt = await Bun.file("src/orchestrator/prompt.md").text();
   const messageHistory: ChatCompletionMessageParam[] = [{ role: "system", content: systemPrompt }];
   const stats: TokenStats = {
@@ -40,6 +45,7 @@ export async function mainAgentLoop(
     cachedTokens: 0,
     turns: 0,
     costCents: 0,
+    lastPromptTokens: 0,
   };
 
   // The orchestrator only sees the docs MCP tools + delegate_* functions.
@@ -111,7 +117,13 @@ export async function mainAgentLoop(
       }
     }
 
-    if (turnOk) drawStats(stats);
+    if (turnOk) {
+      await maybeCompact(client, compactionModel, messageHistory, stats, {
+        threshold: COMPACTION_THRESHOLD_TOKENS,
+        keepLastTurns: COMPACTION_KEEP_LAST_TURNS,
+      });
+      drawStats(stats);
+    }
   }
 
   prompt.outro(
@@ -155,6 +167,7 @@ async function runOrchestratorTurn(
         stats.cachedTokens += e.usage.cachedTokens;
         stats.turns += 1;
         stats.costCents += e.stepCostCents;
+        stats.lastPromptTokens = e.usage.promptTokens;
         return;
       case "assistant_turn_end":
         if (contentStarted) {
