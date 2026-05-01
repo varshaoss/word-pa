@@ -13,6 +13,20 @@ Condensed record of significant architectural changes and decisions. Newest entr
 
 ---
 
+## 2026-05-01 — Conversation transcripts auto-saved per session
+
+**What:** New `src/orchestrator/conversationLog.ts` opens `memory/conversations/session-<ISO>.md` at REPL startup and appends new messages after every turn. System messages, tool messages, and tool-call-only assistant turns are filtered out — the transcript is human-readable conversation only (`## user` / `## assistant` blocks). Path resolves under `MEMORY_DIR ?? "./memory"`. Filename is Windows-safe (colons replaced with hyphens). Wired into `mainAgentLoop` in `orchestrator/orchestratorAgent.ts`: log opened once, appended after each `runOrchestratorTurn` (success or error), failures warn but don't abort the session.
+
+**Why:** Per-session transcripts give the user a durable, grep-able record of what the agent did — separately from the `style|source|structure|activity` memory entries written by `delegate_to_memory`. Per-turn append (rather than save-on-exit) survives crashes and process kills. No recall path yet — write-only by design; a future feature can read these files for session-resume or summarization. Stored under `memory/conversations/` so it shares the project-memory home; the sub-directory keeps it outside the memory MCP's view (which only scans top-level `memory/<name>.md`).
+
+**Follow-ups:**
+
+- Consider redacting / size-capping if transcripts ever ingest sensitive content. v1 stores everything verbatim.
+- No rotation / cleanup. Sessions accumulate; user manages disk.
+- `delegate_to_memory({ action: "consolidate" })` could optionally read the latest transcript for context — defer until consolidation proves to need it.
+
+---
+
 ## 2026-05-01 — Memory sub-agent (P4)
 
 **What:** Shipped the P4 memory sub-agent. New: `src/mcp-servers/memory/server.ts` (MCP server with `list_memory`, `read_memory`, `write_memory`, `delete_memory`; YAML frontmatter + body in plain markdown; `MEMORY.md` index; path resolves from `MEMORY_DIR ?? "./memory"`), `src/subagents/memory/{memoryAgent.ts,prompt.md}` (`runMemoryAgent({ action, topic?, context? })` — two action modes `read` / `consolidate`; budget `maxSteps=8 / maxCostCents=10`), `memory/.gitkeep`, `mcp:memory` script in `package.json`. Modified: `src/orchestrator/delegates.ts` adds `delegate_to_memory`; `src/orchestrator/prompt.md` documents when to call each action; `MEMORY_DIR` is forwarded explicitly to the child MCP because `StdioClientTransport` only forwards a small allowlist by default. The sub-agent's final assistant message *is* the result — no Zod report schema (unlike validator/web/files); `read` returns recalled bodies, `consolidate` returns a short bullet list of changes.
