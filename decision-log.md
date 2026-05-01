@@ -13,6 +13,21 @@ Condensed record of significant architectural changes and decisions. Newest entr
 
 ---
 
+## 2026-05-01 — Interview mode (orchestrator-level)
+
+**What:** New `src/orchestrator/interview/` module with a per-doc-type schema registry (PRD only in v1), an interviewer system prompt template, and graduation detection. New REPL slash commands: `/interview` (list types), `/interview <type>` (enter mode), `/interview cancel` (exit without writing). On enter, `messageHistory[0]` is swapped to a schema-rendered interviewer prompt and a synthetic "Begin the interview." user message is appended so the model produces the first question on the next turn. Each turn snapshots `messageHistory.length` before running and, after running, scans the appended messages for a successful `create_document` tool result; if found, the original system prompt is restored and interview state is cleared.
+
+**Why:** Interviewing the user multi-turn is a dialogue with the human, not a closed sub-agent loop, so the natural home is the orchestrator's REPL — not a new sub-agent (which return summaries and can't speak to the user mid-execution). Schemas anchor the model to a checklist (audience, problem, metrics, scope, risks for PRD) so it doesn't graduate too early or ramble forever. The graduation tool is the existing `create_document` MCP tool — no new MCP work, no new sub-agents, no `core/` changes. Confirmation ("ship it?") is prompt-driven rather than a code-side gate, on the principle that prompt failures should be fixed in the prompt.
+
+**Follow-ups:**
+
+- Add more schema types: post-mortem, design-doc, weekly-review. Same shape; ~30 lines per type.
+- Wire the validator sub-agent in post-graduation as an optional critic loop (write → validate → revise once if `verdict === "revise"`).
+- Resume an abandoned interview from the conversation transcript (currently a `/interview cancel` is terminal).
+- Decide whether interview mode should restrict the available tool surface (currently keeps all delegates; the prompt asks the model to use them sparingly).
+
+---
+
 ## 2026-05-01 — Orchestrator context compaction
 
 **What:** New `src/core/compaction.ts` (`shouldCompact`, `compactHistory`) plus `src/core/compaction.prompt.md`. Wired into `src/orchestrator/orchestratorAgent.ts`: after each successful turn, if the last observed `usage.promptTokens` ≥ `COMPACTION_THRESHOLD_TOKENS` (default 90 000) and there are at least `COMPACTION_KEEP_LAST_TURNS + 2` user turns in history, the slice between the system prompt and the last K turns is summarized by a (possibly cheaper) model and replaced with a single `user` message tagged "Prior conversation summary". The summarization cost is rolled into session `stats.costCents`. Compaction failure logs a warning and leaves history intact. New env vars: `AZURE_OPENAI_COMPACTION_MODEL` (falls back to `AZURE_OPENAI_MODEL`), `COMPACTION_THRESHOLD_TOKENS`, `COMPACTION_KEEP_LAST_TURNS`.

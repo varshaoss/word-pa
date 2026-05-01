@@ -15,6 +15,12 @@ import { listRoots, registerRoot } from "./state";
 import { addRoot } from "../subagents/files/client";
 import { createConversationLog } from "./conversationLog";
 import { maybeCompact } from "../core/compaction";
+import {
+  enterInterview,
+  detectGraduation,
+  formatInterviewTypeList,
+  type InterviewState,
+} from "./interview";
 
 type TokenStats = {
   promptTokens: number;
@@ -82,6 +88,8 @@ export async function mainAgentLoop(
 
   await indexRootForUi(opts.primaryRoot, "primary root");
 
+  let interview: InterviewState | null = null;
+
   while (true) {
     const userMessage = await userMessageInput();
     if (prompt.isCancel(userMessage)) break;
@@ -96,8 +104,42 @@ export async function mainAgentLoop(
       prompt.log.info(`roots: ${listRoots().join(", ") || "(none)"}`);
       continue;
     }
+    if (cmd?.kind === "interview-list") {
+      prompt.log.info(`available interview types: ${formatInterviewTypeList()}`);
+      continue;
+    }
+    if (cmd?.kind === "interview-cancel") {
+      if (!interview) {
+        prompt.log.info("not in interview mode");
+        continue;
+      }
+      messageHistory[0] = { role: "system", content: interview.originalSystemPrompt };
+      interview = null;
+      prompt.log.info(pc.dim("interview cancelled"));
+      continue;
+    }
+    if (cmd?.kind === "interview-start") {
+      if (interview) {
+        prompt.log.warn("already in interview mode; type /interview cancel first");
+        continue;
+      }
+      const original =
+        typeof messageHistory[0]?.content === "string" ? messageHistory[0].content : systemPrompt;
+      const outcome = await enterInterview(cmd.type, original);
+      if (!outcome.ok) {
+        prompt.log.error(outcome.error);
+        continue;
+      }
+      interview = outcome.state;
+      messageHistory[0] = { role: "system", content: outcome.systemPrompt };
+      messageHistory.push({ role: "user", content: "Begin the interview." });
+      prompt.log.info(pc.cyan(`entering interview mode: ${interview.schema.docTitle}`));
+      // fall through: run a turn so the model produces the first question
+    } else {
+      messageHistory.push({ role: "user", content: userMessage });
+    }
 
-    messageHistory.push({ role: "user", content: userMessage });
+    const turnStartIndex = messageHistory.length;
 
     let turnOk = true;
     try {
@@ -105,6 +147,13 @@ export async function mainAgentLoop(
     } catch (err) {
       prompt.log.error(err instanceof Error ? err.message : String(err));
       turnOk = false;
+    }
+
+    if (interview && turnOk && detectGraduation(messageHistory, turnStartIndex)) {
+      messageHistory[0] = { role: "system", content: interview.originalSystemPrompt };
+      const elapsed = Math.round((Date.now() - interview.startedAt) / 1000);
+      prompt.log.info(pc.green(`interview complete (${elapsed}s) — back to Word-PA`));
+      interview = null;
     }
 
     if (convLog) {
@@ -222,7 +271,13 @@ async function runOrchestratorTurn(
   });
 }
 
-type SlashCommand = { kind: "exit" } | { kind: "add-dir"; path: string } | { kind: "roots" };
+type SlashCommand =
+  | { kind: "exit" }
+  | { kind: "add-dir"; path: string }
+  | { kind: "roots" }
+  | { kind: "interview-list" }
+  | { kind: "interview-start"; type: string }
+  | { kind: "interview-cancel" };
 
 function parseSlashCommand(message: string): SlashCommand | null {
   const trimmed = message.trim();
@@ -234,6 +289,12 @@ function parseSlashCommand(message: string): SlashCommand | null {
     const arg = trimmed.slice("/add-dir".length).trim();
     if (!arg) return { kind: "add-dir", path: "" };
     return { kind: "add-dir", path: arg };
+  }
+  if (lower === "/interview") return { kind: "interview-list" };
+  if (lower.startsWith("/interview ")) {
+    const arg = trimmed.slice("/interview".length).trim();
+    if (arg.toLowerCase() === "cancel") return { kind: "interview-cancel" };
+    return { kind: "interview-start", type: arg.toLowerCase() };
   }
   return null;
 }
