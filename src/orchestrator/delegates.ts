@@ -4,6 +4,7 @@ import type { LocalTool } from "../core/types";
 import { runValidatorAgent } from "../subagents/validator/validatorAgent";
 import { runWebAgent } from "../subagents/web/webAgent";
 import { runFilesAgent } from "../subagents/files/fileSearchAgent";
+import { runMemoryAgent } from "../subagents/memory/memoryAgent";
 
 export type DelegateDeps = {
   azureClient: AzureOpenAI;
@@ -21,6 +22,12 @@ const webArgs = z.object({
 
 const filesArgs = z.object({
   query: z.string(),
+});
+
+const memoryArgs = z.object({
+  action: z.union([z.literal("read"), z.literal("consolidate")]),
+  topic: z.string().optional(),
+  context: z.string().optional(),
 });
 
 export function buildDelegates(deps: DelegateDeps): LocalTool[] {
@@ -108,6 +115,53 @@ export function buildDelegates(deps: DelegateDeps): LocalTool[] {
           steps: result.stepsUsed,
           exitReason: result.exitReason,
           ...(result.parseError ? { parseError: result.parseError } : {}),
+        };
+      },
+    },
+    {
+      kind: "local",
+      name: "delegate_to_memory",
+      description:
+        'Read or consolidate this project\'s memory (markdown files under memory/). Use action="read" with a topic when the user references prior style/sources/structure/activity, or to seed the start of a session. Use action="consolidate" with a context block when the user explicitly asks to remember/forget something, or after substantive work worth persisting. Memory types are style | source | structure | activity. Returns a short summary; for read this IS the recalled content.',
+      jsonSchema: {
+        type: "object",
+        properties: {
+          action: {
+            type: "string",
+            enum: ["read", "consolidate"],
+            description:
+              "read: recall entries matching the topic. consolidate: review the context and add/update/drop entries.",
+          },
+          topic: {
+            type: "string",
+            description:
+              "For read: what to recall (e.g. 'one-pager structure'). For consolidate: optional hint about what to focus on.",
+          },
+          context: {
+            type: "string",
+            description:
+              "For consolidate: a chunk of recent conversation containing the facts to consolidate. Required when action=consolidate.",
+          },
+        },
+        required: ["action"],
+        additionalProperties: false,
+      },
+      run: async (raw) => {
+        const parsed = memoryArgs.safeParse(raw);
+        if (!parsed.success) {
+          throw new Error(`invalid args: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
+        }
+        const result = await runMemoryAgent({
+          action: parsed.data.action,
+          topic: parsed.data.topic,
+          context: parsed.data.context,
+          client: deps.azureClient,
+        });
+        return {
+          summary: result.summary,
+          cost: `${result.costCents.toFixed(2)}¢`,
+          steps: result.stepsUsed,
+          exitReason: result.exitReason,
         };
       },
     },
