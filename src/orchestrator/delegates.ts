@@ -5,6 +5,7 @@ import { runValidatorAgent } from "../subagents/validator/validatorAgent";
 import { runWebAgent } from "../subagents/web/webAgent";
 import { runFilesAgent } from "../subagents/files/fileSearchAgent";
 import { runMemoryAgent } from "../subagents/memory/memoryAgent";
+import { runPanelAgent } from "../subagents/panel/panelAgent";
 
 export type DelegateDeps = {
   azureClient: AzureOpenAI;
@@ -28,6 +29,11 @@ const memoryArgs = z.object({
   action: z.union([z.literal("read"), z.literal("consolidate")]),
   topic: z.string().optional(),
   context: z.string().optional(),
+});
+
+const panelArgs = z.object({
+  path: z.string(),
+  originalTask: z.string(),
 });
 
 export function buildDelegates(deps: DelegateDeps): LocalTool[] {
@@ -162,6 +168,47 @@ export function buildDelegates(deps: DelegateDeps): LocalTool[] {
           cost: `${result.costCents.toFixed(2)}¢`,
           steps: result.stepsUsed,
           exitReason: result.exitReason,
+        };
+      },
+    },
+    {
+      kind: "local",
+      name: "delegate_to_panel",
+      description:
+        "Send an existing .docx file through a five-persona review panel (Devil's Advocate, Supportive Editor, Domain Expert, Confused Reader, Pedantic Grammarian). Each persona defends a different value and sees prior panelists' takes, so disagreements chain naturally. Returns { turns: [{ persona, take, critiques: [{ quote, issue, severity }], engages_with }] }. Use when the user asks for richer feedback than a single validator gives, or explicitly says 'panel' / 'multiple perspectives' / 'have agents argue about this'. More expensive than delegate_to_validator (~5× model calls) — don't run on every doc.",
+      jsonSchema: {
+        type: "object",
+        properties: {
+          path: {
+            type: "string",
+            description: "Path to the .docx file to review.",
+          },
+          originalTask: {
+            type: "string",
+            description:
+              "The user's original task, verbatim or faithfully paraphrased. Grounds each panelist's assessment.",
+          },
+        },
+        required: ["path", "originalTask"],
+        additionalProperties: false,
+      },
+      run: async (raw) => {
+        const parsed = panelArgs.safeParse(raw);
+        if (!parsed.success) {
+          throw new Error(`invalid args: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
+        }
+        const result = await runPanelAgent({
+          path: parsed.data.path,
+          originalTask: parsed.data.originalTask,
+          client: deps.azureClient,
+        });
+        return {
+          summary: result.summary,
+          turns: result.report?.turns ?? [],
+          cost: `${result.costCents.toFixed(2)}¢`,
+          steps: result.stepsUsed,
+          exitReason: result.exitReason,
+          ...(result.parseErrors ? { parseErrors: result.parseErrors } : {}),
         };
       },
     },

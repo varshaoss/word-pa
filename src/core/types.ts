@@ -82,3 +82,25 @@ export const filesReportSchema = z.object({
 });
 
 export type FilesReport = z.infer<typeof filesReportSchema>;
+
+export const panelCritiqueSchema = z.object({
+  quote: z.string(),
+  issue: z.string(),
+  severity: z.union([z.literal("minor"), z.literal("major")]),
+});
+
+export const panelTurnSchema = z.object({
+  persona: z.string(),
+  take: z.string(),
+  critiques: z.array(panelCritiqueSchema),
+  engages_with: z.array(z.string()),
+});
+
+export const panelReportSchema = z.object({
+  path: z.string(),
+  turns: z.array(panelTurnSchema),
+});
+
+export type PanelCritique = z.infer<typeof panelCritiqueSchema>;
+export type PanelTurn = z.infer<typeof panelTurnSchema>;
+export type PanelReport = z.infer<typeof panelReportSchema>;

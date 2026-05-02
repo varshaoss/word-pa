@@ -43,6 +43,7 @@ export async function mainAgentLoop(
 ) {
   const modelName = process.env.AZURE_OPENAI_MODEL || "gpt-5.4-mini";
   const compactionModel = process.env.AZURE_OPENAI_COMPACTION_MODEL || modelName;
+  const interviewModel = process.env.AZURE_OPENAI_INTERVIEW_MODEL || modelName;
   const systemPrompt = await Bun.file("src/orchestrator/prompt.md").text();
   const messageHistory: ChatCompletionMessageParam[] = [{ role: "system", content: systemPrompt }];
   const stats: TokenStats = {
@@ -74,6 +75,13 @@ export async function mainAgentLoop(
       pc.bgBlue(pc.bold(pc.white(paText)) + pc.dim(sepText) + pc.italic(pc.dim(tagText)) + pad)
   );
   prompt.log.info(pc.dim(`tools: ${tools.map((t) => t.name).join(", ")}`));
+  prompt.log.info(
+    pc.dim(
+      `models: default=${modelName}` +
+        (interviewModel !== modelName ? ` · interview=${interviewModel}` : "") +
+        (compactionModel !== modelName ? ` · compaction=${compactionModel}` : "")
+    )
+  );
   prompt.log.info(pc.dim(`primary root: ${opts.primaryRoot}`));
 
   let convLog: Awaited<ReturnType<typeof createConversationLog>> | null = null;
@@ -133,17 +141,21 @@ export async function mainAgentLoop(
       interview = outcome.state;
       messageHistory[0] = { role: "system", content: outcome.systemPrompt };
       messageHistory.push({ role: "user", content: "Begin the interview." });
-      prompt.log.info(pc.cyan(`entering interview mode: ${interview.schema.docTitle}`));
+      prompt.log.info(
+        pc.cyan(`entering interview mode: ${interview.schema.docTitle}`) +
+          pc.dim(` (model: ${interviewModel})`)
+      );
       // fall through: run a turn so the model produces the first question
     } else {
       messageHistory.push({ role: "user", content: userMessage });
     }
 
     const turnStartIndex = messageHistory.length;
+    const turnModel = interview ? interviewModel : modelName;
 
     let turnOk = true;
     try {
-      await runOrchestratorTurn(client, modelName, messageHistory, tools, mcp, stats);
+      await runOrchestratorTurn(client, turnModel, messageHistory, tools, mcp, stats);
     } catch (err) {
       prompt.log.error(err instanceof Error ? err.message : String(err));
       turnOk = false;
