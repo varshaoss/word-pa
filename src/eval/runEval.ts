@@ -4,6 +4,7 @@ import { mkdir, appendFile, stat } from "node:fs/promises";
 import { z } from "zod";
 import { docxToMarkdown } from "../core/markdown";
 import { usageToCents } from "../core/pricing";
+import { requireEnv as requireEnvVar } from "../core/env";
 
 const dimensionScores = z.object({
   clarity: z.number().int().min(1).max(5),
@@ -69,8 +70,7 @@ function requireEnv(): {
     console.error("missing Azure OpenAI env vars — copy .env.example to .env and fill in");
     process.exit(1);
   }
-  const model =
-    process.env.AZURE_OPENAI_EVAL_MODEL || process.env.AZURE_OPENAI_MODEL || "gpt-5.4-mini";
+  const model = process.env.AZURE_OPENAI_EVAL_MODEL || requireEnvVar("AZURE_OPENAI_MODEL");
   return { endpoint, apiKey, deployment, apiVersion, model };
 }
 

@@ -6,6 +6,7 @@ import { agentLoop } from "../../core/agentLoop";
 import type { AgentResult, WebReport } from "../../core/types";
 import { webReportSchema } from "../../core/types";
 import { extractJson, lastAssistantText } from "../../core/jsonExtract";
+import { requireEnv } from "../../core/env";
 
 const MAX_STEPS = 8;
 const MAX_COST_CENTS = 15;
@@ -31,8 +32,7 @@ export async function runWebAgent(input: WebInput): Promise<WebResult> {
     };
   }
 
-  const model =
-    process.env.AZURE_OPENAI_WEB_MODEL || process.env.AZURE_OPENAI_MODEL || "gpt-5.4-mini";
+  const model = process.env.AZURE_OPENAI_WEB_MODEL || requireEnv("AZURE_OPENAI_MODEL");
   const systemPrompt = await Bun.file("src/subagents/web/prompt.md").text();
 
   let mcp;

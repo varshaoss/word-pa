@@ -5,6 +5,7 @@ import { readdir, mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { docxToMarkdown } from "../../core/markdown";
 import { usageToCents } from "../../core/pricing";
+import { requireEnv } from "../../core/env";
 import {
   panelTurnSchema,
   type AgentResult,
@@ -105,8 +106,7 @@ function tryParseTurn(
 }
 
 export async function runPanelAgent(input: PanelInput): Promise<PanelResult> {
-  const model =
-    process.env.AZURE_OPENAI_PANEL_MODEL || process.env.AZURE_OPENAI_MODEL || "gpt-5.4-mini";
+  const model = process.env.AZURE_OPENAI_PANEL_MODEL || requireEnv("AZURE_OPENAI_MODEL");
 
   const absPath = resolve(input.path);
   let docMarkdown: string;
