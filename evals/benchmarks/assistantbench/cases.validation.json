@@ -1,0 +1,61 @@
+[
+  {
+    "id": "8fa42360185068216f2919935148d4e1ad28ddc18da0abd0f4bb0b6b6f84b127",
+    "task": "Which Vanguard ETF had the highest pct increase between 2013 and 2023: VGT, MGK, or VONG?",
+    "goldAnswer": "VGT",
+    "goldUrls": [
+      "https://www.google.com/search?q=vanguard+vgt+price&sca_esv=f4dacfe81c780abe&rlz=1C5CHFA_enIL995IL995&sxsrf=ACQVn0-ZbEsAYbUpO3VrPr78izq7LisCig%3A1710965384413&ei=iEL7ZZ7oGLXji-gPkN6R-A4&ved=0ahUKEwiezNff0oOFAxW18QIHHRBvBO8Q4dUDCBA&uact=5&oq=vanguard+vgt+price&gs_lp=Egxnd3Mtd2l6LXNlcnAiEnZhbmd1YXJkIHZndCBwcmljZTIFEAAYgAQyBhAAGBYYHjIGEAAYFhgeMgYQABgWGB4yCxAAGIAEGIoFGIYDMgsQABiABBiKBRiGAzILEAAYgAQYigUYhgMyCxAAGIAEGIoFGIYDSPsQULABWIUQcAZ4AZABAZgBrwGgAfYKqgEDMC45uAEDyAEA-AEBmAINoALoCMICChAAGEcY1gQYsAPCAg0QABiABBiKBRhDGLADwgIZEC4YgAQYigUYQxjHARjRAxjIAxiwA9gBAcICChAAGIAEGIoFGEOYAwCIBgGQBgu6BgQIARgIkgcDNi43oAfpMw&sclient=gws-wiz-serpp"
+    ],
+    "difficulty": "Medium",
+    "expectedShape": "string"
+  },
+  {
+    "id": "99da66d8af02491f98b98c56b26c709e773b5a2ad945fb280375951ba600de09",
+    "task": "How much will I save by getting annual passes for a group of 4 adults and 1 student for the Philadelphia Museum of Art, compared to buying daily tickets, if we visit 5 times in a year (all non-consecutive days)?",
+    "goldAnswer": "395",
+    "goldUrls": [
+      "https://philamuseum.org/visit/admission",
+      "https://philamuseum.org/join/membership-levels-benefits"
+    ],
+    "difficulty": "Medium",
+    "expectedShape": "number"
+  },
+  {
+    "id": "fb9ba3ab6a13d0adc677f993e90d54914a5cdf211305a1bba6bf16ec4ccb9b7c",
+    "task": "On which social media platform does Andrew Ng have the most followers?",
+    "goldAnswer": "Linkedin",
+    "goldUrls": [
+      "https://x.com/AndrewYNg",
+      "www.linkedin.com/in/andrewyng?original_referer=https%3A%2F%2Fwww.google.com%2F",
+      "https://www.youtube.com/channel/UC2G7wfV7ZW88NixZPfT25kw"
+    ],
+    "difficulty": "Medium",
+    "expectedShape": "string"
+  },
+  {
+    "id": "b36ef2d8f2643b80e74a44ce3403f674ecb2aed7fd36afeaa289061a59feef92",
+    "task": "Which gyms near Tompkins Square Park (<200m) have fitness classes before 7am?",
+    "goldAnswer": "CrossFit East River\nAvea Pilates",
+    "goldUrls": [
+      "https://beastriver.com/schedule",
+      "https://aveapilates.com/book-now-ev/"
+    ],
+    "difficulty": "Hard",
+    "expectedShape": "list"
+  },
+  {
+    "id": "e6bc98089608217e45b6956a46518fe3cce64a799b3ac43c6974c449ae14c408",
+    "task": "What's the highest price a high-rise apartment was sold for in Mission Bay, San Francisco, in 2021?",
+    "goldAnswer": "3080000",
+    "goldUrls": [
+      "https://www.zillow.com/mission-bay-san-francisco-ca/sold/?searchQueryState=%7B%22isMapVisible%22%3Atrue%2C%22mapBounds%22%3A%7B%22north%22%3A37.782547358348246%2C%22south%22%3A37.760395726576725%2C%22east%22%3A-122.37628070623781%2C%22west%22%3A-122.40589229376222%7D%2C%22usersSearchTerm%22%3A%22940107%20Old%20Nassauville%20Rd%20Fernandina%20Beach%2C%20FL%2032034%22%2C%22filterState%22%3A%7B%22sort%22%3A%7B%22value%22%3A%22priced%22%7D%2C%22fsba%22%3A%7B%22value%22%3Afalse%7D%2C%22fsbo%22%3A%7B%22value%22%3Afalse%7D%2C%22nc%22%3A%7B%22value%22%3Afalse%7D%2C%22cmsn%22%3A%7B%22value%22%3Afalse%7D%2C%22auc%22%3A%7B%22value%22%3Afalse%7D%2C%22fore%22%3A%7B%22value%22%3Afalse%7D%2C%22rs%22%3A%7B%22value%22%3Atrue%7D%2C%22sf%22%3A%7B%22value%22%3Afalse%7D%2C%22tow%22%3A%7B%22value%22%3Afalse%7D%2C%22mf%22%3A%7B%22value%22%3Afalse%7D%2C%22land%22%3A%7B%22value%22%3Afalse%7D%2C%22ah%22%3A%7B%22value%22%3Atrue%7D%2C%22manu%22%3A%7B%22value%22%3Afalse%7D%2C%22doz%22%3A%7B%22value%22%3A%2236m%22%7D%7D%2C%22isListVisible%22%3Atrue%2C%22mapZoom%22%3A15%2C%22regionSelection%22%3A%5B%7B%22regionId%22%3A268305%2C%22regionType%22%3A8%7D%5D%2C%22pagination%22%3A%7B%7D%7D",
+      "https://www.zillow.com/homedetails/708-Long-Bridge-St-APT-1409-San-Francisco-CA-94158/241585411_zpid/",
+      "https://www.estately.com/CA/San_Francisco/sold/condo?order=price_desc",
+      "https://www.estately.com/listings/info/708-long-bridge--9",
+      "https://www.redfin.com/CA/San-Francisco/708-Long-Bridge-St-94158/unit-1409/home/109315380",
+      "https://www.redfin.com/neighborhood/1724/CA/San-Francisco/Mission-Bay/filter/sort=hi-price,property-type=condo,include=sold-3yr"
+    ],
+    "difficulty": "Hard",
+    "expectedShape": "number"
+  }
+]

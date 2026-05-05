@@ -2,9 +2,18 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { Tool, CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
+export type CallToolOpts = {
+  /** Override the MCP SDK's default 60s per-call timeout. ms. */
+  timeoutMs?: number;
+};
+
 export type McpClientHandle = {
   listTools: () => Promise<Tool[]>;
-  callTool: (name: string, args: Record<string, unknown>) => Promise<CallToolResult>;
+  callTool: (
+    name: string,
+    args: Record<string, unknown>,
+    opts?: CallToolOpts
+  ) => Promise<CallToolResult>;
   close: () => Promise<void>;
 };
 
@@ -23,8 +32,12 @@ export async function spawnMcpClient(
 
   return {
     listTools: async () => (await client.listTools()).tools,
-    callTool: async (name, toolArgs) =>
-      (await client.callTool({ name, arguments: toolArgs })) as CallToolResult,
+    callTool: async (name, toolArgs, opts) =>
+      (await client.callTool(
+        { name, arguments: toolArgs },
+        undefined,
+        opts?.timeoutMs ? { timeout: opts.timeoutMs } : undefined
+      )) as CallToolResult,
     close: async () => {
       await client.close();
     },
