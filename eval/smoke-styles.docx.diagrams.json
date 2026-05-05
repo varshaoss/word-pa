@@ -1,0 +1,11 @@
+{
+  "docPath": "C:\\code\\word-pa\\eval\\smoke-styles.docx",
+  "generatedAt": "2026-05-05T08:33:33.230Z",
+  "diagrams": [
+    {
+      "id": "diagram-0",
+      "source": "flowchart TD\n  A[User] --> B[Orchestrator]\n  B --> C[Docs MCP]\n  B --> D[Sub-agents]",
+      "caption": "Figure 1. Orchestrator boundary in the smoke fixture."
+    }
+  ]
+}

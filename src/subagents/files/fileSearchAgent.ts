@@ -5,6 +5,7 @@ import { agentLoop } from "../../core/agentLoop";
 import type { AgentResult, FilesReport } from "../../core/types";
 import { filesReportSchema } from "../../core/types";
 import { extractJson, lastAssistantText } from "../../core/jsonExtract";
+import { requireEnv } from "../../core/env";
 import { getFilesMcp } from "./client";
 
 const MAX_STEPS = 6;
@@ -32,8 +33,7 @@ export type FilesResult = AgentResult & {
 };
 
 export async function runFilesAgent(input: FilesInput): Promise<FilesResult> {
-  const model =
-    process.env.AZURE_OPENAI_FILES_MODEL || process.env.AZURE_OPENAI_MODEL || "gpt-5.4-mini";
+  const model = process.env.AZURE_OPENAI_FILES_MODEL || requireEnv("AZURE_OPENAI_MODEL");
   const systemPrompt = await Bun.file("src/subagents/files/prompt.md").text();
 
   const mcp = await getFilesMcp();

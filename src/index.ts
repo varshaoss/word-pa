@@ -1,18 +1,54 @@
 import { AzureOpenAI } from "openai";
 import { resolve } from "node:path";
 import { mainAgentLoop } from "./orchestrator/orchestratorAgent";
-import { spawnMcpClient } from "./core/mcpClient";
+import { spawnMcpClient, type McpClientHandle } from "./core/mcpClient";
 import { disposeFilesMcp } from "./subagents/files/client";
+
+const MCP_SPAWN_TIMEOUT_MS = 10_000;
+
+async function spawnWithTimeout(
+  label: string,
+  command: string,
+  args: string[]
+): Promise<McpClientHandle> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new Error(
+            `MCP server '${label}' did not start within ${MCP_SPAWN_TIMEOUT_MS}ms (command: ${command} ${args.join(" ")})`
+          )
+        ),
+      MCP_SPAWN_TIMEOUT_MS
+    );
+  });
+  try {
+    return await Promise.race([spawnMcpClient(command, args), timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 export async function main() {
   const deployment = process.env.AZURE_OPENAI_DEPLOYMENT;
   const endpoint = process.env.AZURE_OPENAI_ENDPOINT;
   const apiKey = process.env.AZURE_OPENAI_API_KEY;
   const apiVersion = process.env.OPENAI_API_VERSION;
+  const model = process.env.AZURE_OPENAI_MODEL;
 
-  if (!deployment || !endpoint || !apiKey || !apiVersion) {
+  const missing = [
+    ["AZURE_OPENAI_DEPLOYMENT", deployment],
+    ["AZURE_OPENAI_ENDPOINT", endpoint],
+    ["AZURE_OPENAI_API_KEY", apiKey],
+    ["OPENAI_API_VERSION", apiVersion],
+    ["AZURE_OPENAI_MODEL", model],
+  ]
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
+  if (missing.length > 0) {
     console.error(
-      "Missing settings in .env file. Copy .env.example to .env and fill in your values."
+      `Missing settings in .env file: ${missing.join(", ")}. Copy .env.example to .env and fill in your values.`
     );
     process.exit(1);
   }
@@ -30,7 +66,13 @@ export async function main() {
   // The orchestrator only holds the docs MCP. Files-search is reached through
   // delegate_to_files (sub-agent owns its MCP); validator and web sub-agents
   // spawn their own MCPs on demand as before.
-  const docsClient = await spawnMcpClient("bun", ["run", "src/mcp-servers/docs/server.ts"]);
+  let docsClient: McpClientHandle;
+  try {
+    docsClient = await spawnWithTimeout("docs", "bun", ["run", "src/mcp-servers/docs/server.ts"]);
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  }
   try {
     await mainAgentLoop(client, docsClient, { primaryRoot });
   } finally {

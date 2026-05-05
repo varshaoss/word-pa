@@ -16,6 +16,15 @@ import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { docxToMarkdown } from "../../core/markdown";
 import { renderMermaid, type RenderedMermaid } from "./mermaidRenderer";
+import {
+  DOC_STYLES,
+  DOC_NUMBERING,
+  ORDERED_LIST_REF,
+  UNORDERED_LIST_REF,
+  TABLE_BORDERS,
+  TABLE_HEADER_SHADING,
+  PAGE_MARGINS,
+} from "./styles";
 
 const runSchema = z.object({
   text: z.string(),
@@ -209,22 +218,34 @@ async function sectionsToChildren(sections: Section[]): Promise<Array<Paragraph 
     } else if (s.type === "paragraph") {
       out.push(new Paragraph({ children: runsToTextRuns(s.runs, s.text) }));
     } else if (s.type === "list") {
-      s.items.forEach((item, idx) => {
-        const text = s.ordered ? `${idx + 1}. ${item}` : item;
+      const reference = s.ordered ? ORDERED_LIST_REF : UNORDERED_LIST_REF;
+      s.items.forEach((item) => {
         out.push(
           new Paragraph({
-            text,
-            bullet: s.ordered ? undefined : { level: 0 },
+            text: item,
+            numbering: { reference, level: 0 },
           })
         );
       });
     } else if (s.type === "table") {
       out.push(
         new Table({
+          borders: TABLE_BORDERS,
           rows: s.rows.map(
-            (row) =>
+            (row, rowIdx) =>
               new TableRow({
-                children: row.map((cell) => new TableCell({ children: [new Paragraph(cell)] })),
+                tableHeader: rowIdx === 0,
+                children: row.map(
+                  (cell) =>
+                    new TableCell({
+                      shading: rowIdx === 0 ? TABLE_HEADER_SHADING : undefined,
+                      children: [
+                        new Paragraph({
+                          children: [new TextRun({ text: cell, bold: rowIdx === 0 })],
+                        }),
+                      ],
+                    })
+                ),
               })
           ),
         })
@@ -252,11 +273,7 @@ async function sectionsToChildren(sections: Section[]): Promise<Array<Paragraph 
           })
         );
         if (s.caption) {
-          out.push(
-            new Paragraph({
-              children: [new TextRun({ text: s.caption, italics: true })],
-            })
-          );
+          out.push(new Paragraph({ style: "Caption", text: s.caption }));
         }
       } else {
         // Render failed — embed the source as a monospace code block so the
@@ -280,11 +297,7 @@ async function sectionsToChildren(sections: Section[]): Promise<Array<Paragraph 
           );
         }
         if (s.caption) {
-          out.push(
-            new Paragraph({
-              children: [new TextRun({ text: s.caption, italics: true })],
-            })
-          );
+          out.push(new Paragraph({ style: "Caption", text: s.caption }));
         }
       }
     }
@@ -359,7 +372,9 @@ server.registerTool(
     }
 
     const doc = new Document({
-      sections: [{ properties: {}, children }],
+      styles: DOC_STYLES,
+      numbering: DOC_NUMBERING,
+      sections: [{ properties: { page: { margin: PAGE_MARGINS } }, children }],
     });
 
     const buffer = await Packer.toBuffer(doc);
@@ -378,11 +393,16 @@ server.registerTool(
       sidecarNote = `; ${records.length} diagram source(s) preserved in ${sidecarPath}`;
     }
 
+    // Echo the path on stderr so the user sees it in their terminal even when
+    // the LLM glosses over the tool result.
+    process.stderr.write(`[docs] wrote ${absPath}\n`);
+
+    const fileUri = `file:///${absPath.replace(/\\/g, "/")}`;
     return {
       content: [
         {
           type: "text",
-          text: `created .docx at ${absPath} (${sections.length} sections, ${buffer.length} bytes)${sidecarNote}`,
+          text: `created .docx at ${fileUri} (${sections.length} sections, ${buffer.length} bytes)${sidecarNote}`,
         },
       ],
     };

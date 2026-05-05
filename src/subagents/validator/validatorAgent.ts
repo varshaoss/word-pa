@@ -6,6 +6,7 @@ import { agentLoop } from "../../core/agentLoop";
 import type { AgentResult, ValidatorReport } from "../../core/types";
 import { validatorReportSchema } from "../../core/types";
 import { extractJson, lastAssistantText } from "../../core/jsonExtract";
+import { requireEnv } from "../../core/env";
 
 const MAX_STEPS = 6;
 const MAX_COST_CENTS = 10;
@@ -23,8 +24,7 @@ export type ValidatorResult = AgentResult & {
 };
 
 export async function runValidatorAgent(input: ValidatorInput): Promise<ValidatorResult> {
-  const model =
-    process.env.AZURE_OPENAI_VALIDATOR_MODEL || process.env.AZURE_OPENAI_MODEL || "gpt-5.4-mini";
+  const model = process.env.AZURE_OPENAI_VALIDATOR_MODEL || requireEnv("AZURE_OPENAI_MODEL");
   const systemPrompt = await Bun.file("src/subagents/validator/prompt.md").text();
 
   const mcp = await spawnMcpClient(

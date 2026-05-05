@@ -10,6 +10,7 @@ import type { McpClientHandle } from "../core/mcpClient";
 import { mcpToolsToInternal } from "../core/toolBridge";
 import { agentLoop, type AgentEvent } from "../core/agentLoop";
 import type { Tool } from "../core/types";
+import { requireEnv } from "../core/env";
 import { buildDelegates } from "./delegates";
 import { listRoots, registerRoot } from "./state";
 import { addRoot } from "../subagents/files/client";
@@ -41,7 +42,7 @@ export async function mainAgentLoop(
   mcp: McpClientHandle,
   opts: { primaryRoot: string }
 ) {
-  const modelName = process.env.AZURE_OPENAI_MODEL || "gpt-5.4-mini";
+  const modelName = requireEnv("AZURE_OPENAI_MODEL");
   const compactionModel = process.env.AZURE_OPENAI_COMPACTION_MODEL || modelName;
   const interviewModel = process.env.AZURE_OPENAI_INTERVIEW_MODEL || modelName;
   const systemPrompt = await Bun.file("src/orchestrator/prompt.md").text();
