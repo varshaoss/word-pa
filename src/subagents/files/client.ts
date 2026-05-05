@@ -44,7 +44,10 @@ export type AddRootOutcome = { ok: true; stats: IndexStats } | { ok: false; erro
 
 export async function addRoot(absPath: string): Promise<AddRootOutcome> {
   const mcp = await getFilesMcp();
-  const result = await mcp.callTool("add_root", { path: absPath });
+  // First-use indexing pulls a quantized ONNX embedder (~30MB) and walks the
+  // root: a 60s default timeout is not enough for either step on cold caches
+  // or large roots, so override generously.
+  const result = await mcp.callTool("add_root", { path: absPath }, { timeoutMs: 600_000 });
   const text = result.content
     .map((c: { type: string; text?: string }) => (c.type === "text" ? (c.text ?? "") : ""))
     .join("");
