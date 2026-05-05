@@ -6,6 +6,7 @@ import { runWebAgent } from "../subagents/web/webAgent";
 import { runFilesAgent } from "../subagents/files/fileSearchAgent";
 import { runMemoryAgent } from "../subagents/memory/memoryAgent";
 import { runPanelAgent } from "../subagents/panel/panelAgent";
+import { divider, renderPersonaBlock } from "../ui/render";
 
 export type DelegateDeps = {
   azureClient: AzureOpenAI;
@@ -201,6 +202,10 @@ export function buildDelegates(deps: DelegateDeps): LocalTool[] {
           path: parsed.data.path,
           originalTask: parsed.data.originalTask,
           client: deps.azureClient,
+          onTurn: (turn, index) => {
+            divider();
+            console.log(renderPersonaBlock(turn, index));
+          },
         });
         return {
           summary: result.summary,

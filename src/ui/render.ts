@@ -1,4 +1,5 @@
 import pc from "picocolors";
+import type { PanelTurn } from "../core/types";
 
 export function divider() {
   const width = process.stdout.columns ?? 80;
@@ -133,6 +134,10 @@ export function formatToolResult(
         const pretty = summarizeWebReport(parsed.result);
         if (pretty) return { text: pretty, ok };
       }
+      if (toolName === "delegate_to_panel" && ok && typeof parsed.result === "string") {
+        const pretty = summarizePanelReport(parsed.result);
+        if (pretty) return { text: pretty, ok };
+      }
       return { text: text.length > 300 ? `${text.slice(0, 297)}…` : text, ok };
     }
   } catch {
@@ -168,6 +173,151 @@ function summarizeWebReport(resultText: string): string | null {
   } catch {
     return null;
   }
+}
+
+function summarizePanelReport(resultText: string): string | null {
+  try {
+    const inner = JSON.parse(resultText);
+    if (!isRecord(inner)) return null;
+    const turnsRaw = inner.turns;
+    if (!Array.isArray(turnsRaw) || turnsRaw.length === 0) {
+      const summary = typeof inner.summary === "string" ? inner.summary : "";
+      return summary || null;
+    }
+    const turns = turnsRaw as PanelTurn[];
+    const board = renderPanelBoard(turns);
+    const majors = turns.flatMap((t) => t.critiques.filter((c) => c.severity === "major"));
+    const cost = typeof inner.cost === "string" ? inner.cost : "?";
+    const steps = typeof inner.steps === "number" ? inner.steps : "?";
+    const summaryLine = `${turns.length} panelists · ${majors.length} major critique(s) (${steps} steps, ${cost})`;
+    return `${board}\n${pc.dim(summaryLine)}`;
+  } catch {
+    return null;
+  }
+}
+
+export function renderPersonaBlock(turn: PanelTurn, index: number): string {
+  const lines: string[] = [];
+  lines.push(pc.bold(pc.cyan(`Panelist ${index + 1}: ${turn.persona}`)));
+  lines.push("");
+  lines.push(turn.take);
+  if (turn.critiques.length > 0) {
+    lines.push("");
+    for (const c of turn.critiques) {
+      const tag = c.severity === "major" ? pc.red("major") : pc.yellow("minor");
+      const quote = c.quote.length > 100 ? `${c.quote.slice(0, 97)}…` : c.quote;
+      lines.push(`  ${pc.dim("•")} [${tag}] ${pc.italic(`"${quote}"`)} — ${c.issue}`);
+    }
+  }
+  if (turn.engages_with.length > 0) {
+    lines.push("");
+    lines.push(pc.dim(`  engaged with: ${turn.engages_with.join(", ")}`));
+  }
+  return lines.join("\n");
+}
+
+export function renderPanelBoard(turns: PanelTurn[]): string {
+  if (turns.length === 0) return "";
+  const totalWidth = process.stdout.columns ?? 100;
+  const numCols = turns.length;
+  // Want ≥18 chars of usable cell width before falling back to a single-row layout.
+  const minTotalWidth = numCols * 18 + (numCols + 1);
+  if (totalWidth < minTotalWidth) return renderPanelBoardCompact(turns);
+
+  const cellWidth = Math.floor((totalWidth - (numCols + 1)) / numCols);
+  const maxTakeLines = 4;
+
+  type CellRow = { text: string; style: "header" | "rule" | "body" | "badge" };
+  const cells: CellRow[][] = turns.map((t) => {
+    const rows: CellRow[] = [];
+    rows.push({ text: padCell(truncate(t.persona, cellWidth), cellWidth), style: "header" });
+    rows.push({ text: "─".repeat(cellWidth), style: "rule" });
+    const takeLines = wrapToWidth(t.take, cellWidth).slice(0, maxTakeLines);
+    for (const l of takeLines) rows.push({ text: padCell(l, cellWidth), style: "body" });
+    rows.push({ text: padCell("", cellWidth), style: "body" });
+    const majors = t.critiques.filter((c) => c.severity === "major").length;
+    const badge = `${t.critiques.length} crit · ${majors} major`;
+    rows.push({ text: padCell(truncate(badge, cellWidth), cellWidth), style: "badge" });
+    return rows;
+  });
+
+  const maxRows = Math.max(...cells.map((c) => c.length));
+  for (const col of cells)
+    while (col.length < maxRows) col.push({ text: " ".repeat(cellWidth), style: "body" });
+
+  const top = `┌${cells.map(() => "─".repeat(cellWidth)).join("┬")}┐`;
+  const bottom = `└${cells.map(() => "─".repeat(cellWidth)).join("┴")}┘`;
+
+  const out: string[] = [pc.dim(top)];
+  for (let r = 0; r < maxRows; r++) {
+    let row = pc.dim("│");
+    for (let c = 0; c < numCols; c++) {
+      const { text, style } = cells[c][r];
+      let coloured: string;
+      if (style === "header") coloured = pc.bold(pc.cyan(text));
+      else if (style === "rule") coloured = pc.dim(text);
+      else if (style === "badge") {
+        const majors = turns[c].critiques.filter((cc) => cc.severity === "major").length;
+        coloured = majors > 0 ? pc.red(text) : pc.yellow(text);
+      } else coloured = text;
+      row += coloured + pc.dim("│");
+    }
+    out.push(row);
+  }
+  out.push(pc.dim(bottom));
+  return out.join("\n");
+}
+
+function renderPanelBoardCompact(turns: PanelTurn[]): string {
+  const out: string[] = [];
+  out.push(pc.bold(pc.cyan("PANEL SUMMARY")));
+  out.push(pc.dim("─".repeat(20)));
+  turns.forEach((t, i) => {
+    const majors = t.critiques.filter((c) => c.severity === "major").length;
+    const badgeText = `${t.critiques.length} crit · ${majors} major`;
+    const badge = majors > 0 ? pc.red(badgeText) : pc.yellow(badgeText);
+    const take = t.take.length > 80 ? `${t.take.slice(0, 77)}…` : t.take;
+    out.push(`${pc.bold(`${i + 1}. ${t.persona}`)} ${pc.dim("(")}${badge}${pc.dim(")")}`);
+    out.push(`   ${pc.dim("→")} ${take}`);
+  });
+  return out.join("\n");
+}
+
+function wrapToWidth(text: string, width: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  let cur = "";
+  for (const word of words) {
+    const tryNext = cur ? `${cur} ${word}` : word;
+    if (tryNext.length <= width) {
+      cur = tryNext;
+      continue;
+    }
+    if (cur) out.push(cur);
+    if (word.length > width) {
+      let rest = word;
+      while (rest.length > width) {
+        out.push(rest.slice(0, width));
+        rest = rest.slice(width);
+      }
+      cur = rest;
+    } else {
+      cur = word;
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+function padCell(text: string, width: number): string {
+  if (text.length >= width) return text.slice(0, width);
+  return text + " ".repeat(width - text.length);
+}
+
+function truncate(text: string, width: number): string {
+  if (text.length <= width) return text;
+  if (width <= 1) return text.slice(0, width);
+  return `${text.slice(0, width - 1)}…`;
 }
 
 function summarizeSections(sections: unknown): string {
