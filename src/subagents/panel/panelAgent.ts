@@ -19,6 +19,7 @@ export type PanelInput = {
   path: string;
   originalTask: string;
   client: AzureOpenAI;
+  onTurn?: (turn: PanelTurn, index: number) => void;
 };
 
 export type PanelResult = AgentResult & {
@@ -166,7 +167,15 @@ export async function runPanelAgent(input: PanelInput): Promise<PanelResult> {
       parseErrors.push(`${persona.name}: ${result.error}`);
       continue;
     }
+    const turnIndex = turns.length;
     turns.push(result.turn);
+    if (input.onTurn) {
+      try {
+        input.onTurn(result.turn, turnIndex);
+      } catch {
+        // The callback is presentation-only; never let a UI bug abort the panel.
+      }
+    }
   }
 
   const report: PanelReport = { path: absPath, turns };
